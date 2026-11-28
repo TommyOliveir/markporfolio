@@ -83,6 +83,14 @@ export const ERRAND_TIME = 75;
 export const BALLOON = { x: 80, z: -30 };
 
 /**
+ * A bingka seller on the plaza's edge, across Lopez Jaena Street from Molo Mansion's gate (a little to
+ * the left as you face St. Anne's), and a fishball cart on the side road off Lopez Jaena into the plaza's
+ * south edge (to the right). `ry`: the way the stall faces (to the street; the vendor stands behind it).
+ */
+export const BINGKA = { x: -28.4, z: 7.8, ry: -0.977 };
+export const FISHBALL = { x: 7, z: 59, ry: 0.58 };
+
+/**
  * The balloon's sightseeing loop (x, height, z), starting and ending over its lawn: across the plaza
  * past the fountain, out to Molo Mansion and Mark, round by the Jollibee and Iloilo Supermart, and home
  * along the south of the church.
@@ -186,6 +194,24 @@ export const landmarks: Landmark[] = [
     kicker: "St. Anne's churchyard",
     title: "Hot-air balloon",
     text: "Climb into the basket for a ride high above Molo: the plaza, the mansion and the twin spires from the sky.",
+  },
+  {
+    id: "bingka",
+    x: BINGKA.x,
+    z: BINGKA.z,
+    radius: 6,
+    kicker: "Ilonggo merienda",
+    title: "Bingka",
+    text: "A sweet rice cake baked in a clay pot lined with banana leaves, soft and chewy with a toasted top. Best warm, with coffee.",
+  },
+  {
+    id: "fishball",
+    x: FISHBALL.x,
+    z: FISHBALL.z,
+    radius: 6,
+    kicker: "Street food",
+    title: "Fishball",
+    text: "Fried on the cart, skewered, then dipped: sweet, spicy or vinegar. Tusok-tusok!",
   },
 ];
 

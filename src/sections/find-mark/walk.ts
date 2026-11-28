@@ -31,6 +31,9 @@ import { Band } from "./band";
 import { Boy } from "./boy";
 import { loadHumans, type Humans } from "./humans";
 import { Life } from "./life";
+import { areas } from "./molo-map";
+import { Pets, loadAnimals, type Animals } from "./animals";
+import { Stalls } from "./stalls";
 import { Person, crowdLook } from "./people";
 import { buildMarkCorner } from "./mark";
 import { seeThrough, time } from "./materials";
@@ -45,6 +48,8 @@ import {
   BALLOON,
   CHURCH,
   APT,
+  BINGKA,
+  FISHBALL,
   ERRAND_TIME,
   FOUND_RADIUS,
   LOST_POSTCARDS,
@@ -131,6 +136,10 @@ export class Walk {
   private vehiclesReady = false;
   // the driver and passengers sitting in the realistic jeepneys
   private jeepneyRiders: Person[] = [];
+  // the bingka seller and the fishball cart, and the dogs and cats about the plaza
+  private stalls: Stalls;
+  private pets: Pets | null = null;
+  private animalsReady = false;
   // kept for the people who turn up later (the riders in a vehicle you board)
   private humans: Humans | null = null;
   private extrasRand = seeded(1901);
@@ -158,6 +167,7 @@ export class Walk {
       worship: { seats: PRAYER_SEATS, material: world.churchInside.material as Material },
     });
     world.churchInside.add(this.life.worshippers); // shown and hidden with the interior
+    this.stalls = new Stalls(painted, world.obstacles);
     this.band = new Band(painted);
     this.player = new Boy(painted);
     this.corner = buildMarkCorner(painted);
@@ -196,6 +206,7 @@ export class Walk {
       this.traffic.group,
       this.life.group,
       this.band.group,
+      this.stalls.group,
       this.player.root,
       this.corner.group,
       this.corner.beacon,
@@ -224,6 +235,10 @@ export class Walk {
       .then((vehicles) => this.alive && this.fitVehicles(vehicles, lite))
       .catch((e) => console.warn("The realistic vehicles didn't load; showing the painted ones.", e))
       .finally(() => (this.vehiclesReady = true));
+    loadAnimals(lite)
+      .then((animals) => this.alive && this.fitPets(animals, lite))
+      .catch((e) => console.warn("The animals didn't load.", e))
+      .finally(() => (this.animalsReady = true));
     loadFonts().then(() => {
       if (!this.alive) return;
       this.signs = buildSigns(world.props.signPlacements, world.props.welcomeSign);
@@ -244,7 +259,10 @@ export class Walk {
     seeThrough.target.value.set(game.x, game.y + 1.1, game.z);
 
     // ready once the people are dressed (so they don't change in front of you), or after a few seconds
-    if (!this.readySent && ((this.peopleReady && this.vehiclesReady) || performance.now() - this.born > 6000)) {
+    if (
+      !this.readySent &&
+      ((this.peopleReady && this.vehiclesReady && this.animalsReady) || performance.now() - this.born > 6000)
+    ) {
       this.readySent = true;
       game.emit({ type: "ready" });
     }
@@ -395,7 +413,7 @@ export class Walk {
         p.z *= WORLD_RADIUS / r;
       }
       const extras = traffic.colliders(this.extras);
-      extras.push(...life.people(), ...this.band.colliders());
+      extras.push(...life.people(), ...this.band.colliders(), ...(this.pets?.colliders() ?? []));
       if (balloon.emptyAtHome) extras.push({ x: BALLOON.x, z: BALLOON.z, r: PARKED_RADIUS, h: 3 });
       world.obstacles.resolve(p, RADIUS, extras);
       game.x = p.x;
@@ -653,6 +671,8 @@ export class Walk {
       sun.target.updateMatrixWorld();
     }
     life.update(dt, t, game);
+    this.stalls.update(dt, t);
+    this.pets?.update(dt, game, camera.position);
     this.band.update(dt, t, game);
 
     // the band quest: walk up to the sorbetes man or the guard and they sing you their part of APT.
@@ -792,6 +812,12 @@ export class Walk {
     this.figures.push(cook);
     if (this.ride) this.dressRiders(this.ride.cabin.people);
     this.dressRiders(this.jeepneyRiders);
+    // the bingka seller (chatting) and the fishball man
+    this.stalls.vendors.forEach((p, i) => {
+      const rig = humans.make(humans.crowd(rand.next, !!p.look.skirt), { shirt: p.look.shirt, pants: p.look.pants });
+      p.upgrade(rig, i === 0 ? "talk" : "idle");
+      this.figures.push(p);
+    });
   }
 
   /** The driver and passengers of a vehicle you've boarded, realistic like everyone else. */
@@ -818,6 +844,8 @@ export class Walk {
     this.traffic.dispose();
     this.life.dispose();
     this.jeepneyRiders.forEach((p) => p.dispose());
+    this.stalls.dispose();
+    this.pets?.dispose();
     this.band.dispose();
     this.player.dispose();
     this.corner.dispose();
@@ -929,6 +957,29 @@ export class Walk {
     if (!vehicle) return;
     vehicle.shell.visible = on || !!vehicle.body?.info.interior;
     if (this.ride) this.ride.cabin.group.visible = !on;
+  }
+
+  /**
+   * The animals: dogs about the plaza, a puppy at the bingka stall's front corner, a cat watching the
+   * fishball pan and (not on phones) another by the fountain.
+   */
+  private fitPets(animals: Animals, lite: boolean) {
+    const plaza = areas.find((a) => a.kind === "plaza")?.points ?? [];
+    // a spot in a stall's own frame (u across, v forward), turned `face` from the way the stall faces
+    const by = (s: { x: number; z: number; ry: number }, u: number, v: number, face: number) => ({
+      x: s.x + Math.cos(s.ry) * u + Math.sin(s.ry) * v,
+      z: s.z - Math.sin(s.ry) * u + Math.cos(s.ry) * v,
+      ry: s.ry + face,
+    });
+    const f = this.world.props.fountain;
+    this.pets = new Pets(animals, {
+      lite,
+      plaza,
+      obstacles: this.world.obstacles,
+      puppy: by(BINGKA, 0.95, 0.6, 0.6),
+      cats: [by(FISHBALL, -1.0, 0.8, Math.PI - 0.6), { x: f.x + 4.2, z: f.z + 1.4, ry: Math.atan2(-4.2, -1.4) }],
+    });
+    this.root.add(this.pets.group);
   }
 
   /**

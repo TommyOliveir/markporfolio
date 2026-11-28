@@ -256,3 +256,16 @@ is swapped for a realistic skinned model once the models load. If they can't loa
 - **Tricycles** stay painted until a CC BY model is found.
 - **Credits.** Both models are CC BY 4.0. They're credited in the walk's help panel via `VEHICLE_CREDITS`;
   update it if the models change.
+
+**Animals and street stalls.**
+
+- **Animals** (`animals.ts`): two street dogs (one on phones) roam the plaza, a puppy sits at the bingka
+  stall, and a cat watches the fishball pan, with a second cat by the fountain (not on phones). The models
+  are built by `scripts/build-animals.mjs` from the git-ignored `assets/animals/` into
+  `public/models/animals/`. They're CC BY 4.0 and credited in the help panel via `ANIMAL_CREDITS`. Each is
+  measured as it stands, then sized and turned (`SPECS`). The dogs' colliders join the walker's `extras`. If
+  the models don't load, there are simply no animals.
+- **Stalls** (`stalls.ts`): a bingka seller on the plaza-side pavement of Lopez Jaena, across from Molo
+  Mansion, and a fishball cart on the side road into the plaza's south edge (`BINGKA` / `FISHBALL` in
+  `world.ts`). Both have landmark cards. The stalls are painted Kit props; the sellers are `Person`s made
+  realistic in `Walk.dress()`.
