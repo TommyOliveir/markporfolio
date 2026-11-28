@@ -1,7 +1,7 @@
-// Teaching the band Dandansoy, after the pancit: the band only knows one tune, so Mark sends you to the
-// two who know Dandansoy, the sorbetes man by the fountain (the first half) and the guard at the mansion
-// gate (the second). A gold ♪ bobs over each of them until you've walked up and heard their half, then
-// over the drum major, until you teach the band (the band card's "Teach them Dandansoy", see FindMark).
+// Teaching the band APT., after the pancit: the band only knows one tune, so Mark sends you to the two
+// who know APT., the sorbetes man by the fountain (the first part) and the guard at the mansion gate (the
+// second). A gold ♪ bobs over each of them until you've walked up and heard their part, then over the
+// drum major, until you teach the band (the band card's "Teach them APT.", see FindMark).
 // Walk sees to the singing; this keeps the markers, and where the trail and the minimap should lead.
 
 import { Group, Mesh, MeshBasicMaterial } from "three";

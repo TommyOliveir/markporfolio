@@ -34,7 +34,7 @@ const hours = shop.hours.replace("- ", "–");
 
 // "quest": you brought all the lost postcards back to Mark after already finding him
 // "pancit": you brought him his bowl of pancit molo (the errand after the postcards)
-// "song": you taught the band Dandansoy (after the pancit)
+// "song": you taught the band APT. (after the pancit)
 type Card = "found" | "quest" | "pancit" | "song" | null;
 // Mark's stories, when he asks for a hand: the postcards the wind took, then a bowl of pancit
 type Story = "postcards" | "pancit" | "song";
@@ -60,7 +60,7 @@ export default function FindMark() {
   // After the postcards, the pancit errand's ("Gutom na ako!"), then the bowl's heat in the top bar.
   const [story, setStory] = useState<Story | null>(null);
   const [errand, setErrand] = useState<ErrandStage>("off");
-  // then teaching the band Dandansoy: the stage, how many halves you've heard, and what the band's playing
+  // then teaching the band APT.: the stage, how many halves you've heard, and what the band's playing
   const [song, setSong] = useState<SongStage>("off");
   const [learned, setLearned] = useState(0);
   const [bandSong, setBandSong] = useState<Song>("viva");
@@ -197,7 +197,7 @@ export default function FindMark() {
         setSong(e.stage);
         setLearned(e.learned);
         if (e.stage === "done") {
-          setBandSong("dandansoy");
+          setBandSong("apt");
           setDetails(false);
           // let them strike it up first
           celebrate = window.setTimeout(() => {
@@ -326,15 +326,15 @@ export default function FindMark() {
     stage.current?.focus({ preventScroll: true });
   }
 
-  /** Asks the band for a tune (once they know Dandansoy, there's a choice). */
+  /** Asks the band for a tune (once they know APT., there's a choice). */
   function playSong(s: Song) {
     setBandSong(s);
     game.askBand(true, s);
   }
 
   // what you can ask of the band right now: teach them the song, stop them, or pick a tune
-  const other: Song = bandSong === "viva" ? "dandansoy" : "viva";
-  const tuneName = (s: Song) => (s === "viva" ? "Viva" : "Dandansoy");
+  const other: Song = bandSong === "viva" ? "apt" : "viva";
+  const tuneName = (s: Song) => (s === "viva" ? "Viva" : "APT.");
   const bandActions: {
     key: string;
     label: string;
@@ -347,12 +347,12 @@ export default function FindMark() {
       ? [
           {
             key: "teach",
-            label: "Teach them Dandansoy",
-            short: "Teach Dandansoy",
+            label: "Teach them APT.",
+            short: "Teach APT.",
             icon: "♪",
             tone: "gold",
             act: () => {
-              setBandSong("dandansoy");
+              setBandSong("apt");
               game.teachBand();
             },
           },
@@ -381,7 +381,7 @@ export default function FindMark() {
               : []),
           ]
         : song === "done"
-          ? (["viva", "dandansoy"] as Song[]).map((s, i) => ({
+          ? (["viva", "apt"] as Song[]).map((s, i) => ({
               key: s,
               label: `Play ${tuneName(s)}`,
               short: tuneName(s),
@@ -639,27 +639,25 @@ export default function FindMark() {
                   <span className="hidden sm:inline">Pancit from Kap Ising&apos;s</span>
                 </motion.span>
               )}
-              {/* teaching the band Dandansoy: the halves you've heard, then off to the band */}
+              {/* teaching the band APT.: the parts you've heard, then off to the band */}
               {(song === "learn" || song === "teach") && (
                 <motion.span
                   key={pulse ? "pulse" : "still"}
                   animate={pulse && !reduced ? { scale: [1, 1.22, 1, 1.14, 1] } : undefined}
                   transition={{ duration: 1.5, ease: "easeInOut" }}
                   className="caps inline-flex items-center gap-1.5 rounded-full bg-gold px-2.5 py-1 text-[0.58rem] tracking-[0.12em] whitespace-nowrap text-ink"
-                  aria-label={
-                    song === "learn" ? `Dandansoy: ${learned} of 2 halves learned` : "Teach the band Dandansoy"
-                  }
+                  aria-label={song === "learn" ? `APT.: ${learned} of 2 parts learned` : "Teach the band APT."}
                 >
                   <span aria-hidden>♪</span>
                   {song === "learn" ? (
                     <>
-                      <span className="sm:hidden">Dandansoy {learned}/2</span>
-                      <span className="hidden sm:inline">Dandansoy · {learned}/2 halves</span>
+                      <span className="sm:hidden">APT. {learned}/2</span>
+                      <span className="hidden sm:inline">APT. · {learned}/2 parts</span>
                     </>
                   ) : (
                     <>
                       <span className="sm:hidden">Teach the band</span>
-                      <span className="hidden sm:inline">Teach the band Dandansoy</span>
+                      <span className="hidden sm:inline">Teach the band APT.</span>
                     </>
                   )}
                 </motion.span>
@@ -771,7 +769,7 @@ export default function FindMark() {
               </p>
               <p className="mt-1 text-sm leading-snug text-ink-soft sm:mt-1.5 sm:text-base">
                 {song === "teach"
-                  ? "They only know Viva. You've learned Dandansoy from the sorbetes man and the guard: teach it to them!"
+                  ? "They only know Viva. You've learned APT. from the sorbetes man and the guard: teach it to them!"
                   : marching
                     ? `Trumpets, trombones, sousaphones and drums, marching up and down in front of St. Anne's${song === "done" ? `, playing ${tuneName(bandSong)}` : ""}.`
                     : song === "done"
@@ -1190,7 +1188,7 @@ export default function FindMark() {
                 className="font-display mt-1 text-2xl leading-tight font-semibold italic sm:text-[2rem]"
               >
                 {card === "song"
-                  ? "The band knows Dandansoy!"
+                  ? "The band knows APT.!"
                   : card === "pancit"
                     ? hot
                       ? "Mainit pa! Still hot"
@@ -1298,8 +1296,8 @@ const STORIES: Record<Story, { kicker: string; title: string; line: string; hint
   },
   song: {
     kicker: "Mark needs a hand (one more time)",
-    title: "\u201cTeach them Dandansoy!\u201d",
-    line: "\u201cThe band only knows one tune. Manong sorbetes by the fountain knows the first half of Dandansoy; the guard at my gate knows the rest. Learn it, then teach the band!\u201d",
+    title: "\u201cTeach them APT.!\u201d",
+    line: "\u201cThe band only knows one tune. Manong sorbetes by the fountain knows the first part of APT.; the guard at my gate knows the rest. Learn it, then teach the band!\u201d",
     hint: "Look for the gold \u266a over their heads; the map shows them too.",
     button: "I\u2019ll learn it",
   },
@@ -1477,7 +1475,7 @@ function PancitReward({ hot }: { hot: boolean }) {
   );
 }
 
-/** The band quest's ending: the band plays Dandansoy, and you can ask for it any time. */
+/** The band quest's ending: the band plays APT., and you can ask for it any time. */
 function SongReward() {
   return (
     <div className="mt-4 flex items-center gap-4 rounded-xl bg-paper-deep p-3">
@@ -1488,8 +1486,8 @@ function SongReward() {
         ♪
       </span>
       <p className="text-base leading-snug text-ink-soft">
-        Dandansoy, Iloilo&apos;s best-loved folk song, sung by someone heading home to Payaw. Mark hums along from the
-        terrace. Ask the band for it any time.
+        APT. — apateu, apateu! The whole plaza joins in, and Mark sings along from the terrace. Ask the band for it any
+        time.
       </p>
     </div>
   );

@@ -144,7 +144,7 @@ export class Life {
   private rand = seeded(311);
   private colliders: Circle[] = [];
   private fountain: { x: number; z: number };
-  /** the two who know Dandansoy (the band quest): the sorbetes man and the guard at the mansion gate */
+  /** the two who know APT. (the band quest): the sorbetes man and the guard at the mansion gate */
   readonly singers: Record<Singer, Person>;
   /** who's singing to you, until when (seconds), and the way they turned from */
   private singing = new Map<Singer, { until: number; facing: number }>();
@@ -461,7 +461,7 @@ export class Life {
         s.person.animate(dt, 0, t + s.phase);
       }
     }
-    // singing you their half of Dandansoy: facing you, swaying and waving along, then back as they were
+    // singing you their part of APT.: facing you, swaying and waving along, then back as they were
     for (const [who, s] of this.singing) {
       const p = this.singers[who];
       const sing = t < s.until;

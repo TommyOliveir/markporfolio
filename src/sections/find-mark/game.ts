@@ -26,7 +26,7 @@ const DESTINATIONS: Record<Exclude<GuideTo, "pancit" | "song">, { x: number; z: 
 export type ErrandStage = "off" | "fetch" | "carry" | "done";
 
 /**
- * Teaching the band Dandansoy, after the pancit: off until Mark asks, then learning its two halves (from
+ * Teaching the band APT., after the pancit: off until Mark asks, then learning its two halves (from
  * the sorbetes man and the guard), then teaching the band, and done once they've played it.
  */
 export type SongStage = "off" | "learn" | "teach" | "done";
@@ -280,7 +280,7 @@ export class Game {
     } else this.resume();
   }
 
-  /** Mark wants the band to learn Dandansoy: the two who know it light up, and you walk on. */
+  /** Mark wants the band to learn APT.: the two who know it light up, and you walk on. */
   startSong() {
     if (this.song !== "off") return;
     this.setSong("learn");
@@ -293,10 +293,10 @@ export class Game {
     this.emit({ type: "song", stage, learned: this.learned.size });
   }
 
-  /** "Teach them Dandansoy", at the band: they learn it, strike it up and march it out. */
+  /** "Teach them APT.", at the band: they learn it, strike it up and march it out. */
   teachBand() {
     if (this.song !== "teach") return;
-    this.askBand(true, "dandansoy");
+    this.askBand(true, "apt");
     this.setSong("done");
   }
 

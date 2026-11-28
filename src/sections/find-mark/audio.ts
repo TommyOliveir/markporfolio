@@ -2,7 +2,7 @@
 // the town, birdsong, the fountain splashing louder as you get near, footsteps, a jeepney's horn,
 // and a little tune when you find Mark.
 
-import { DANDANSOY, type Tune } from "./world";
+import { APT } from "./world";
 
 /** A recording of St. Anne's bell, if one has been added to public/ (otherwise the bell is synthesised). */
 const BELL_FILE = "/church-bell.mp3";
@@ -17,10 +17,36 @@ const BAND_END = 114.25;
 /** Seconds between strokes of the synthesised bell. */
 const BELL_SYNTH_GAP = 2.4;
 
-/** What the band can play: the recording, or (once you've taught them) Dandansoy, synthesised here. */
-export type Song = "viva" | "dandansoy";
+/** What the band can play: Viva, or (once you've taught them) APT. Both are recordings. */
+export type Song = "viva" | "apt";
 
-const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12);
+/**
+ * A moment of silence, as a sound file. Phones (iPhones, the Facebook app's browser) only let a sound
+ * element play without a tap if it has already played during one; `start` (on the "Start walking" tap)
+ * plays this on the elements that start later by themselves (a shop's jingle, a singer's part).
+ */
+let silent: string | null = null;
+function silence() {
+  if (silent) return silent;
+  const n = 400;
+  const v = new DataView(new ArrayBuffer(44 + n * 2));
+  const text = (at: number, s: string) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+  text(0, "RIFF");
+  v.setUint32(4, 36 + n * 2, true);
+  text(8, "WAVE");
+  text(12, "fmt ");
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); // PCM
+  v.setUint16(22, 1, true); // mono
+  v.setUint32(24, 8000, true);
+  v.setUint32(28, 16000, true);
+  v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true);
+  text(36, "data");
+  v.setUint32(40, n * 2, true);
+  silent = URL.createObjectURL(new Blob([v.buffer], { type: "audio/wav" }));
+  return silent;
+}
 
 export class Ambience {
   private ctx: AudioContext | null = null;
@@ -36,6 +62,10 @@ export class Ambience {
   private bellStop = 0;
   private songFade = 0;
   private band: HTMLAudioElement | null = null;
+  /** the band playing APT. (once you've taught them) */
+  private aptBand: HTMLAudioElement | null = null;
+  /** the sorbetes man or the guard singing you their part of APT. */
+  private singer: HTMLAudioElement | null = null;
   private bandOn = false;
   private bandLevel = 0;
   private bandTune: Song = "viva";
@@ -76,6 +106,13 @@ export class Ambience {
     window.addEventListener("touchend", wake);
     window.addEventListener("keydown", wake);
     this.wake = wake;
+    // the sounds that start later without a tap get to play once now, on it (see `silence`)
+    for (const el of [(this.song ??= new Audio()), (this.singer ??= new Audio())]) {
+      el.src = silence();
+      el.play()
+        .then(() => el.pause())
+        .catch(() => {});
+    }
     this.unwake = () => {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pointerdown", wake);
@@ -140,6 +177,8 @@ export class Ambience {
     if (this.song) this.song.muted = m;
     if (this.bellFile) this.bellFile.muted = m;
     if (this.band) this.band.muted = m;
+    if (this.aptBand) this.aptBand.muted = m;
+    if (this.singer) this.singer.muted = m;
     if (this.master && this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.8, this.ctx.currentTime, 0.1);
   }
 
@@ -510,8 +549,15 @@ export class Ambience {
     if (this.bandOn) this.cutBand(); // asked for the other tune: stop this one and strike that up
     this.bandOn = true;
     this.bandTune = song;
-    if (song === "dandansoy") {
-      this.startTune(DANDANSOY.tune);
+    if (song === "apt") {
+      const apt = (this.aptBand ??= new Audio(APT.src));
+      apt.loop = true;
+      apt.muted = this.muted;
+      apt.volume = 0;
+      if (apt.readyState >= 1) apt.currentTime = 0;
+      apt.play().catch(() => {
+        if (this.bandOn) this.startBandSynth();
+      });
       return;
     }
     const band = this.bandAudio();
@@ -547,6 +593,7 @@ export class Ambience {
   /** Stops whatever the band is playing straight away (a quick fade), to change tunes. */
   private cutBand() {
     this.band?.pause();
+    this.aptBand?.pause();
     const synth = this.bandSynth;
     if (synth && this.ctx) {
       window.clearInterval(synth.timer);
@@ -557,113 +604,29 @@ export class Ambience {
   }
 
   /**
-   * A written-out tune (see `Tune` in world.ts), looping: the melody on brass, a tuba oom-pah-pah (the
-   * root on the downbeat, the fifth after), the bass drum on one and the snares on the other beats, and
-   * a roll into the top of the tune each time round.
+   * The sorbetes man or the guard sings you their part of APT.: that stretch of the recording (`[from, to]`
+   * seconds). Returns how long it lasts, in seconds.
    */
-  private startTune(tune: Tune) {
-    const ctx = this.ctx;
-    if (!ctx || !this.master || this.bandSynth) return;
-    const out = ctx.createGain();
-    out.gain.value = 0;
-    out.connect(this.master);
-    const beat = 60 / tune.bpm;
-    const starts: number[] = [];
-    let total = 0;
-    for (const [, len] of tune.notes) {
-      starts.push(total);
-      total += len;
+  sing([from, to]: [number, number]) {
+    const length = to - from;
+    if (typeof Audio === "undefined") return length;
+    const el = (this.singer ??= new Audio());
+    if (el.dataset.src !== APT.src) {
+      el.dataset.src = APT.src;
+      el.preload = "auto";
+      el.src = APT.src;
     }
-    const synth = { out, timer: 0, next: ctx.currentTime + 0.1, beat: 0 };
-    const schedule = () => {
-      while (synth.next < ctx.currentTime + 0.3) {
-        const t = synth.next;
-        const pos = synth.beat % total;
-        const inBar = pos % tune.bar;
-        if (inBar === 0) this.boom(out, t, 0.8);
-        else this.snare(out, t, 0.4);
-        if (pos >= total - 1) for (let r = 1; r < 4; r++) this.snare(out, t + (beat / 4) * r, 0.3);
-        const root = hz(tune.bass[Math.floor(pos / tune.bar) % tune.bass.length]);
-        this.tuba(out, t, inBar === 0 ? root : root * 1.5, beat * 0.6);
-        tune.notes.forEach(([note, len], k) => {
-          if (note !== null && starts[k] >= pos && starts[k] < pos + 1)
-            this.lead(out, t + (starts[k] - pos) * beat, hz(note), len * beat * 0.92);
-        });
-        synth.next += beat;
-        synth.beat++;
-      }
+    el.muted = this.muted;
+    el.volume = 0.9;
+    el.ontimeupdate = () => {
+      if (el.currentTime >= to) el.pause();
     };
-    schedule();
-    synth.timer = window.setInterval(schedule, 100);
-    this.bandSynth = synth;
-  }
-
-  /** A brass note for the melody: two slightly detuned saws through a soft filter, with a quick attack. */
-  private lead(out: AudioNode, at: number, f: number, length: number) {
-    const ctx = this.ctx!;
-    const lp = ctx.createBiquadFilter();
-    lp.type = "lowpass";
-    lp.frequency.setValueAtTime(900, at);
-    lp.frequency.linearRampToValueAtTime(2200, at + 0.05); // the bright "blat" as the note speaks
-    lp.frequency.linearRampToValueAtTime(1500, at + 0.2);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, at);
-    g.gain.exponentialRampToValueAtTime(0.16, at + 0.03);
-    g.gain.setValueAtTime(0.14, at + Math.max(0.05, length - 0.08));
-    g.gain.exponentialRampToValueAtTime(0.0001, at + length);
-    lp.connect(g).connect(out);
-    for (const detune of [-6, 6]) {
-      const o = ctx.createOscillator();
-      o.type = "sawtooth";
-      o.frequency.value = f;
-      o.detune.value = detune;
-      o.connect(lp);
-      o.start(at);
-      o.stop(at + length + 0.05);
-    }
-  }
-
-  /**
-   * Someone in the plaza sings you their half of a tune: the sorbetes man whistles it (a high, wavering
-   * sine), the guard hums it (a soft, low triangle). Returns how long it lasts, in seconds.
-   */
-  phrase(notes: [number, number][], voice: "whistle" | "hum", bpm = 120) {
-    const ctx = this.ctx;
-    const beat = 60 / bpm;
-    const length = notes.reduce((n, [, len]) => n + len, 0) * beat;
-    if (!ctx || !this.master) return length;
-    let at = ctx.currentTime + 0.15;
-    for (const [note, len] of notes) {
-      const d = len * beat;
-      const o = ctx.createOscillator();
-      o.type = voice === "whistle" ? "sine" : "triangle";
-      o.frequency.value = hz(note) * (voice === "whistle" ? 2 : 0.5);
-      const g = ctx.createGain();
-      const level = voice === "whistle" ? 0.12 : 0.22;
-      g.gain.setValueAtTime(0.0001, at);
-      g.gain.exponentialRampToValueAtTime(level, at + 0.04);
-      g.gain.setValueAtTime(level * 0.85, at + d * 0.8);
-      g.gain.exponentialRampToValueAtTime(0.0001, at + d * 0.98);
-      if (voice === "whistle") {
-        // a little vibrato
-        const lfo = ctx.createOscillator();
-        lfo.frequency.value = 5.5;
-        const depth = ctx.createGain();
-        depth.gain.value = 9;
-        lfo.connect(depth).connect(o.frequency);
-        lfo.start(at);
-        lfo.stop(at + d);
-        o.connect(g).connect(this.master);
-      } else {
-        const lp = ctx.createBiquadFilter();
-        lp.type = "lowpass";
-        lp.frequency.value = 900;
-        o.connect(lp).connect(g).connect(this.master);
-      }
-      o.start(at);
-      o.stop(at + d);
-      at += d;
-    }
+    const go = () => {
+      el.currentTime = from;
+      el.play().catch(() => {});
+    };
+    if (el.readyState >= 1) go();
+    else el.addEventListener("loadedmetadata", go, { once: true });
     return length;
   }
 
@@ -679,10 +642,11 @@ export class Ambience {
     if (this.ctx && !this.band && d < 60) this.bandAudio();
     const want = this.bandOn ? Math.max(0, 1 - d / 75) ** 1.6 : 0;
     this.bandLevel += (want - this.bandLevel) * Math.min(dt * (this.bandOn ? 6 : 1.4), 1);
-    if (this.band && !this.band.paused) {
-      this.band.volume = Math.min(1, this.bandLevel * 0.9);
-      if (!this.bandOn && this.bandLevel < 0.01) this.band.pause();
-    }
+    for (const band of [this.band, this.aptBand])
+      if (band && !band.paused) {
+        band.volume = Math.min(1, this.bandLevel * 0.9);
+        if (!this.bandOn && this.bandLevel < 0.01) band.pause();
+      }
     if (this.bandSynth && this.ctx) {
       this.bandSynth.out.gain.setTargetAtTime(this.bandLevel * 0.5, this.ctx.currentTime, 0.1);
       if (!this.bandOn && this.bandLevel < 0.01) {
@@ -792,6 +756,10 @@ export class Ambience {
     window.clearInterval(this.songFade);
     this.band?.pause();
     this.band = null;
+    this.aptBand?.pause();
+    this.aptBand = null;
+    this.singer?.pause();
+    this.singer = null;
     if (this.bandSynth) window.clearInterval(this.bandSynth.timer);
     this.song?.pause();
     this.song = null;

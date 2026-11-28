@@ -44,7 +44,7 @@ import { ceilingLocal, insideLocal, PLAN, PRAYER_SEATS } from "./church-interior
 import {
   BALLOON,
   CHURCH,
-  DANDANSOY,
+  APT,
   ERRAND_TIME,
   FOUND_RADIUS,
   LOST_POSTCARDS,
@@ -655,22 +655,21 @@ export class Walk {
     life.update(dt, t, game);
     this.band.update(dt, t, game);
 
-    // the band quest: walk up to the sorbetes man or the guard and they sing you their half of Dandansoy
+    // the band quest: walk up to the sorbetes man or the guard and they sing you their part of APT.
     const heard = game.preview
       ? null
       : this.songQuest.update(t, game, life, this.band.leader, playing && !this.ride && !this.flight);
     if (heard) {
       game.learned.add(heard);
-      const half = heard === "sorbetes" ? DANDANSOY.firstHalf : DANDANSOY.secondHalf;
-      const seconds = game.audio.phrase(half, heard === "sorbetes" ? "whistle" : "hum");
+      const seconds = game.audio.sing(heard === "sorbetes" ? APT.firstHalf : APT.secondHalf);
       life.sing(heard, t + seconds + 0.3);
       const n = game.learned.size;
       game.emit({
         type: "notice",
         text:
           n === 2
-            ? `${heard === "sorbetes" ? "Manong sorbetes whistles" : "The guard hums"} the rest. You know Dandansoy! Now teach the band by St. Anne\u2019s.`
-            : `${heard === "sorbetes" ? "Manong sorbetes whistles the first half" : "The guard hums the second half"} (1/2)`,
+            ? `${heard === "sorbetes" ? "Manong sorbetes sings" : "The guard sings"} the rest. You know APT.! Now teach the band by St. Anne\u2019s.`
+            : `${heard === "sorbetes" ? "Manong sorbetes sings the first part" : "The guard sings the second part"} (1/2)`,
       });
       if (game.guiding && game.guideTo === "song") game.guide(false);
       game.setSong(n === 2 ? "teach" : "learn");
