@@ -183,8 +183,9 @@ A game-like walk through real Molo, Iloilo City, built mostly with plain three.j
 **Riding the traffic** (`ride.ts`)
 
 - Any jeepney, tricycle or car that stops for you (stand in its lane) can be boarded: "Sakay!" or E.
-- While you ride, the vehicle's closed shell hides and a real-size cabin from `buildCabin` rides on the
-  same object. `seatCamera` puts the camera in a seat; V or the ride bar switches seats or goes outside.
+- A realistic vehicle is its own cabin (see "Realistic vehicles"). Until the models load, the painted
+  vehicle's closed shell hides while you ride and a real-size cabin from `buildCabin` rides on the same
+  object. `seatCamera` puts the camera in a seat; V or the ride bar switches seats or goes outside.
 - "Para po!" or E stops it, and you step off on the kerb side. A car or tricycle on a one-way run stops
   at the end of its street.
 - `Traffic.rider` / `stopRequested` drive the ridden vehicle. `Walk` runs the traffic update before
@@ -241,20 +242,27 @@ is swapped for a realistic skinned model once the models load. If they can't loa
 - **Shadows.** Skinned meshes need their own `customDepthMaterial`. Sharing three's default depth material
   with the unskinned town makes it re-prepare shaders on every switch.
 
-**Realistic vehicles.** The cars and jeepneys work the same way as the people.
+**Realistic vehicles.** The cars, jeepneys and tricycles work the same way as the people.
 
 - **Assets and build.** Raw models live in `assets/vehicles/`, which is git-ignored. `scripts/build-vehicles.mjs`
-  writes `public/models/cars/{car,jeepney}[-lite].glb`. It drops badges and splits wheels onto hub nodes,
-  merges plain-colour parts, simplifies, and stores the seats, views and credit in the scene extras.
+  writes `public/models/cars/{car,jeepney,tricycle}[-lite].glb`:
+  - drops badges and splits wheels onto hub nodes (the tricycle's are found from its tyres), squares each
+    wheel to x (the car's source has its front wheels steered ~20°, which made them wobble) and levels the car
+    on its rear axle
+  - lifts the tricycle's roof (`raise`), which was too low for a real driver
+  - trims the car's cabin: its all-black plastic is recoloured by piece (seats with lighter centres,
+    dashboard, door panels), and it gains a roof lining and a carpeted floor and footwells (`carCabin`, `CABIN`)
+  - merges plain-colour parts, simplifies (the cabin on its own budget), and stores the seats, views, the
+    mirror's spot and the credit in the scene extras
 - **Runtime.**
-  - `vehicles.ts` dresses the materials (clear-coat paint, tinted glass, lamps) and makes one body per
-    vehicle.
+  - `vehicles.ts` dresses the materials (clear-coat paint, tinted glass, lamps, the cabin's bounce light) and
+    makes one body per vehicle. `insideGlass` clears the dark car glass while you ride in it.
   - `Traffic.upgrade` swaps them in, spins and steers the wheels, and lights the brake lights. `Vehicle.shell`
     is whatever is drawn now.
-  - A realistic jeepney carries its own riders. You ride inside it using its own seats (`emptyCabin`). The car
-    still uses the painted cabin.
-- **Tricycles** stay painted until a CC BY model is found.
-- **Credits.** Both models are CC BY 4.0. They're credited in the walk's help panel via `VEHICLE_CREDITS`;
+  - You ride inside every realistic vehicle on its own seats. A jeepney carries its own riders, and a tricycle
+    its driver plus a sidecar bench (`sidecarBench`); both are set up in `Walk.fitVehicles`. A car gets its
+    driver and a rosary on the mirror only while you ride (`driverCabin`), and you start in the front seat.
+- **Credits.** All three models are CC BY 4.0. They're credited in the walk's help panel via `VEHICLE_CREDITS`;
   update it if the models change.
 
 **Animals and street stalls.**

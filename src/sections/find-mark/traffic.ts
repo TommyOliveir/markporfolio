@@ -1,8 +1,8 @@
 // Jeepneys, tricycles and cars on Molo's streets. They follow the real one-way loop around the plaza
 // (Lopez Jaena → M.H. del Pilar → Jocson → San Pedro, from the OpenStreetMap data), and the two-way
 // run along Avanceña and Locsin, keeping to the right. They slow behind each other and stop for you.
-// They start out painted; once the models load, the cars and jeepneys get realistic bodies (vehicles.ts)
-// whose wheels roll and steer and whose brake lights come on as they slow.
+// They start out painted; once the models load, the cars, jeepneys and tricycles get realistic bodies
+// (vehicles.ts) whose wheels roll and steer and whose brake lights come on as they slow.
 
 import {
   CatmullRomCurve3,
@@ -265,7 +265,7 @@ export class Traffic {
     this.update(0, { x: 1e5, z: 1e5 });
   }
 
-  /** Swaps the painted cars and jeepneys for realistic ones (tricycles stay painted for now). */
+  /** Swaps the painted vehicles for realistic ones. */
   upgrade(models: Vehicles) {
     for (const v of this.vehicles) {
       if (v.body || !models.has(v.kind)) continue;
@@ -370,7 +370,8 @@ export class Traffic {
         // wheels roll with the road; the front ones turn into the bend; brake lights while slowing or stopped
         v.steer += (Math.max(-0.45, Math.min(0.45, d * 2.2)) - v.steer) * Math.min(dt * 6, 1);
         for (const w of body.wheels) {
-          w.node.rotation.x += (v.speed * dt) / w.radius;
+          // (at most 0.35 rad a frame: any more and, at a low frame rate, the spokes seem to turn backwards)
+          w.node.rotation.x += Math.min((v.speed * dt) / w.radius, 0.35);
           if (w.front) w.node.rotation.y = v.steer;
         }
         if (body.brake) {

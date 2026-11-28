@@ -9,10 +9,12 @@ import {
   Frustum,
   Group,
   Matrix4,
+  Mesh,
   PerspectiveCamera,
   Raycaster,
   Vector2,
   Vector3,
+  type BufferGeometry,
   type Camera,
   type DirectionalLight,
   type Material,
@@ -39,7 +41,7 @@ import { buildMarkCorner } from "./mark";
 import { seeThrough, time } from "./materials";
 import { SUN, buildClouds, buildSky } from "./sky";
 import { BalloonFlight, PARKED_RADIUS, balloonCamera } from "./balloon";
-import { SEATS, buildCabin, emptyCabin, seatCamera, type Seat } from "./ride";
+import { SEATS, buildCabin, driverCabin, emptyCabin, seatCamera, sidecarBench, type Seat } from "./ride";
 import type { View } from "./rig";
 import { Traffic, type Vehicle } from "./traffic";
 import { loadVehicles, type Vehicles } from "./vehicles";
@@ -134,8 +136,11 @@ export class Walk {
   private projection = new Matrix4();
   private peopleReady = false;
   private vehiclesReady = false;
-  // the driver and passengers sitting in the realistic jeepneys
-  private jeepneyRiders: Person[] = [];
+  // the drivers and passengers in the realistic jeepneys, and the tricycle drivers
+  private vehicleRiders: Person[] = [];
+  // the realistic vehicles (for the clear glass of the car you ride in), and the tricycles' sidecar bench
+  private vehicles: Vehicles | null = null;
+  private bench: BufferGeometry | null = null;
   // the bingka seller and the fishball cart, and the dogs and cats about the plaza
   private stalls: Stalls;
   private pets: Pets | null = null;
@@ -230,7 +235,7 @@ export class Walk {
       .then((humans) => this.alive && this.dress(humans))
       .catch((e) => console.warn("The realistic people didn't load; showing the painted ones.", e))
       .finally(() => (this.peopleReady = true));
-    // and the realistic cars and jeepneys, with people in the jeepneys
+    // and the realistic cars, jeepneys and tricycles, with people aboard
     loadVehicles(lite)
       .then((vehicles) => this.alive && this.fitVehicles(vehicles, lite))
       .catch((e) => console.warn("The realistic vehicles didn't load; showing the painted ones.", e))
@@ -811,7 +816,7 @@ export class Walk {
     cook.upgrade(humans.make(humans.crowd(rand.next, false), { shirt: cook.look.shirt, pants: cook.look.pants }));
     this.figures.push(cook);
     if (this.ride) this.dressRiders(this.ride.cabin.people);
-    this.dressRiders(this.jeepneyRiders);
+    this.dressRiders(this.vehicleRiders);
     // the bingka seller (chatting) and the fishball man
     this.stalls.vendors.forEach((p, i) => {
       const rig = humans.make(humans.crowd(rand.next, !!p.look.skirt), { shirt: p.look.shirt, pants: p.look.pants });
@@ -843,7 +848,8 @@ export class Walk {
     this.world.dispose();
     this.traffic.dispose();
     this.life.dispose();
-    this.jeepneyRiders.forEach((p) => p.dispose());
+    this.vehicleRiders.forEach((p) => p.dispose());
+    this.bench?.dispose();
     this.stalls.dispose();
     this.pets?.dispose();
     this.band.dispose();
@@ -899,11 +905,20 @@ export class Walk {
   /** Climbs into a vehicle: its cabin goes on, you sit down, and it carries on with you aboard. */
   private board(v: Vehicle) {
     const game = this.game;
-    // a realistic jeepney has its own seats (and people) inside; anything else gets its painted cabin
-    const inside = v.body?.info.interior ? v.body.info.views : null;
-    const cabin = inside ? emptyCabin() : buildCabin(v.kind, v.colors, this.world.painted as Material);
+    // a realistic vehicle has its own seats inside (and a jeepney or tricycle its own people; a car's driver
+    // gets in with you, and its dark windows clear so you can see out); a painted one gets its painted cabin
+    const body = v.body;
+    const inside = body?.info.interior ? body.info.views : null;
+    const driver = body?.info.seats.find((s) => s.driver);
+    const painted = this.world.painted as Material;
+    const cabin = !inside
+      ? buildCabin(v.kind, v.colors, painted)
+      : v.kind === "car" && driver
+        ? driverCabin(driver, painted, body?.info.mirror)
+        : emptyCabin();
     this.dressRiders(cabin.people);
-    v.object.add(cabin.group);
+    (body && inside ? body.group : v.object).add(cabin.group);
+    if (body && inside && v.kind === "car") this.vehicles?.insideGlass(body, true);
     this.traffic.rider = v;
     this.traffic.stopRequested = false;
     const seat = (w: { x: number; y: number; z: number; look: number }): Seat => ({
@@ -912,11 +927,13 @@ export class Walk {
     });
     const seats = inside ? { passenger: seat(inside.passenger), front: seat(inside.front) } : null;
     this.ride = { vehicle: v, cabin, seats, view: null, yaw0: 0, pitch0: 0 };
-    game.riding = "passenger";
+    // in a realistic car, you start in the front, with the dashboard and the street ahead
+    const view = inside && v.kind === "car" ? "front" : "passenger";
+    game.riding = view;
     game.route = null;
     game.target = null;
     game.pitch = 0.15;
-    game.emit({ type: "ride", view: "passenger", kind: v.kind });
+    game.emit({ type: "ride", view, kind: v.kind });
   }
 
   /** Steps off on the kerb side once the vehicle has stopped, and puts everything back as it was. */
@@ -937,7 +954,8 @@ export class Walk {
     game.yaw = h;
     game.pitch = 0.32;
     this.velocity.x = this.velocity.z = 0;
-    vehicle.object.remove(cabin.group);
+    cabin.group.removeFromParent();
+    if (vehicle.body) this.vehicles?.insideGlass(vehicle.body, false);
     this.figures = this.figures.filter((f) => !(cabin.people as unknown[]).includes(f));
     cabin.dispose();
     this.ride = null;
@@ -951,12 +969,13 @@ export class Walk {
 
   /**
    * The vehicle's own closed model: hidden while you look from inside, shown from outside. A realistic
-   * jeepney is its own cabin, so it stays.
+   * vehicle is its own cabin, so it stays (and so does its driver).
    */
   private showShell(on: boolean, vehicle = this.ride?.vehicle) {
     if (!vehicle) return;
-    vehicle.shell.visible = on || !!vehicle.body?.info.interior;
-    if (this.ride) this.ride.cabin.group.visible = !on;
+    const own = !!vehicle.body?.info.interior;
+    vehicle.shell.visible = on || own;
+    if (this.ride) this.ride.cabin.group.visible = !on || own;
   }
 
   /**
@@ -983,29 +1002,34 @@ export class Walk {
   }
 
   /**
-   * Realistic bodies for the cars and jeepneys, and people in the jeepneys: a driver at the wheel and
-   * passengers on the benches (fewer on phones). Painted people at first, made realistic with the rest.
+   * Realistic bodies for the traffic, and people aboard: in each jeepney a driver at the wheel and
+   * passengers on the benches (fewer on phones); on each tricycle its driver, astride the motorbike, and a
+   * bench in the sidecar. Painted people at first, made realistic with the rest. A car's driver only gets in
+   * with you (behind its dark glass, nobody would see them otherwise).
    */
   private fitVehicles(vehicles: Vehicles, lite: boolean) {
+    this.vehicles = vehicles;
     this.traffic.upgrade(vehicles);
     const rand = seeded(1912);
     const painted = this.world.painted as Material;
     for (const v of this.traffic.vehicles) {
       const body = v.body;
-      if (!body || v.kind !== "jeepney") continue;
+      if (!body || v.kind === "car") continue;
+      const bike = v.kind === "tricycle";
       const driver = body.info.seats.find((s) => s.driver);
-      const benches = body.info.seats.filter((s) => !s.driver).slice(0, lite ? 1 : 3);
+      const benches = bike ? [] : body.info.seats.filter((s) => !s.driver).slice(0, lite ? 1 : 3);
       for (const seat of [driver, ...benches]) {
         if (!seat) continue;
         const p = new Person({ ...crowdLook(rand), umbrella: undefined, backpack: undefined, bag: undefined }, painted);
         p.root.position.set(seat.x, seat.y - 0.81, seat.z);
         p.root.rotation.y = seat.ry;
-        p.legL.rotation.x = p.legR.rotation.x = -1.35;
-        if (seat.driver) p.armL.rotation.x = p.armR.rotation.x = -1.1; // hands on the wheel
+        p.legL.rotation.x = p.legR.rotation.x = bike ? -1.0 : -1.35;
+        if (seat.driver) p.armL.rotation.x = p.armR.rotation.x = bike ? -1.0 : -1.1; // hands on the wheel or bars
         body.group.add(p.root);
-        this.jeepneyRiders.push(p);
+        this.vehicleRiders.push(p);
       }
+      if (bike) body.group.add(new Mesh((this.bench ??= sidecarBench()), painted));
     }
-    if (this.humans) this.dressRiders(this.jeepneyRiders);
+    if (this.humans) this.dressRiders(this.vehicleRiders);
   }
 }

@@ -1,15 +1,15 @@
-// The realistic cars and jeepneys: loads the models built by scripts/build-vehicles.mjs (in
-// public/models/cars), dresses their materials (clear-coated paint, tinted glass, chrome, lamps) and
-// hands out one body for each vehicle on the road, in its own colour. Each wheel is a node at its hub,
-// so Traffic can spin and steer it; the brake lights are each vehicle's own, so they light up alone.
-// Tricycles stay painted for now (no freely licensed model yet).
+// The realistic cars, jeepneys and tricycles: loads the models built by scripts/build-vehicles.mjs (in
+// public/models/cars), dresses their materials (clear-coated paint, tinted glass, chrome, lamps, the car's
+// cabin) and hands out one body for each vehicle on the road, in its own colour. Each wheel is a node at
+// its hub, so Traffic can spin and steer it; the brake lights are each vehicle's own, so they light up
+// alone. All three have seats inside to ride on.
 
 import { MeshPhysicalMaterial, MeshStandardMaterial, type Group, type Material, type Mesh, type Object3D } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { environment } from "./humans";
 
-export type VehicleKind = "car" | "jeepney";
+export type VehicleKind = "car" | "jeepney" | "tricycle";
 
 /** Where someone sits (y = the seat's top) and the way they face, in the vehicle's frame (+x = its left). */
 export type VehicleSeat = { x: number; y: number; z: number; ry: number; driver: boolean };
@@ -24,6 +24,8 @@ export type VehicleInfo = {
   interior: boolean;
   seats: VehicleSeat[];
   views: Record<"passenger" | "front", VehicleView> | null;
+  /** under a car's rear-view mirror, where a rosary hangs while you ride */
+  mirror?: { x: number; y: number; z: number } | null;
 };
 
 /** One vehicle's realistic body. */
@@ -47,6 +49,11 @@ export const VEHICLE_CREDITS = [
     author: "lancemd15",
     source: "https://sketchfab.com/3d-models/jeepney-biyahelink-a4c013d97b9c413d9d4c9a8c89db9520",
   },
+  {
+    title: "Lowpoly Traysikel/Tricycle",
+    author: "Joshua Rei",
+    source: "https://sketchfab.com/3d-models/lowpoly-traysikeltricycle-08cb15a0c57748f793e0ead5e5095722",
+  },
 ];
 export const VEHICLE_LICENSE = { name: "CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/" };
 
@@ -54,8 +61,32 @@ type Template = { scene: Group; info: VehicleInfo };
 
 export class Vehicles {
   private paints = new Map<string, MeshPhysicalMaterial>();
+  private clear: MeshStandardMaterial | null = null;
 
   constructor(private templates: Map<VehicleKind, Template>) {}
+
+  /**
+   * The windows of the vehicle you're riding in, seen from inside: nearly clear, so the street outside
+   * shows (from the street the glass is dark, as most cars' in Iloilo are). Off puts the dark glass back.
+   */
+  insideGlass(body: Body, on: boolean) {
+    body.group.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh) return;
+      if (on && (mesh.material as Material).userData.kind === "glass") {
+        mesh.userData.outsideGlass = mesh.material;
+        this.clear ??= Object.assign((mesh.material as MeshStandardMaterial).clone(), {
+          opacity: 0.14,
+          envMapIntensity: 0.7,
+        });
+        this.clear.color.set("#9fb4bd");
+        mesh.material = this.clear;
+      } else if (!on && mesh.userData.outsideGlass) {
+        mesh.material = mesh.userData.outsideGlass;
+        delete mesh.userData.outsideGlass;
+      }
+    });
+  }
 
   has(kind: string): kind is VehicleKind {
     return this.templates.has(kind as VehicleKind);
@@ -141,6 +172,25 @@ function prepare(scene: Object3D, kind: VehicleKind) {
         m.roughness = Math.min(m.roughness, 0.3);
         m.envMapIntensity = 1.2;
         break;
+      case "cabin":
+        // the inside: in the roof's shadow, but light comes in through the windows from all round and
+        // bounces off everything; each surface gives back a little of its own colour, the roof lining
+        // (facing down, onto the bright seats and the windows' light) more
+        m.roughness = 0.85;
+        m.envMapIntensity = 0.5;
+        if (!m.userData.bounce) {
+          m.userData.bounce = true;
+          m.onBeforeCompile = (shader) => {
+            shader.fragmentShader = shader.fragmentShader.replace(
+              "#include <emissivemap_fragment>",
+              `#include <emissivemap_fragment>
+              float facingDown = max( 0.0, -inverseTransformDirection( normal, viewMatrix ).y );
+              totalEmissiveRadiance += diffuseColor.rgb * ( 0.22 + 0.45 * facingDown );`,
+            );
+          };
+          m.customProgramCacheKey = () => "vehicle-cabin";
+        }
+        break;
     }
   });
 }
@@ -154,7 +204,7 @@ export function loadVehicles(lite: boolean) {
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
     p = Promise.all(
-      (["car", "jeepney"] as const).map(async (kind) => {
+      (["car", "jeepney", "tricycle"] as const).map(async (kind) => {
         const gltf = await loader.loadAsync(`/models/cars/${kind}${lite ? "-lite" : ""}.glb`);
         const info = gltf.scene.userData.vehicle as VehicleInfo;
         prepare(gltf.scene, kind);

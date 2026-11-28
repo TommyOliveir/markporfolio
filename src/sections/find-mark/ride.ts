@@ -1,9 +1,10 @@
 // Riding Molo's traffic: the cabin you sit in, and where the camera goes, for a jeepney, a tricycle or
 // a car.
 //
-// The vehicles in traffic.ts are small closed models seen from the street. When you climb into one,
-// its outer shell hides (while you look from inside) and a cabin built at real size takes its place on
-// the same moving object:
+// A realistic vehicle (vehicles.ts) is its own cabin: you sit on its seats, and a car gets its driver here
+// (driverCabin). Until the models load, the vehicles in traffic.ts are small closed painted models; when
+// you climb into one, its outer shell hides (while you look from inside) and a cabin built at real size
+// takes its place on the same moving object:
 // - a jeepney: the two long side benches in red vinyl, open side windows, grab rails and straps, the
 //   open back step, the driver at the wheel with a rosary on the mirror, and the long bonnet ahead;
 // - a tricycle: the sidecar's bench under its little roof, with the driver on the motorbike alongside
@@ -53,11 +54,75 @@ export const SEATS: Record<RideKind, Record<Exclude<RideView, "outside">, Seat>>
 export const CRUISE: Record<RideKind, number> = { jeepney: 5.5, tricycle: 5, car: 6.5 };
 
 /**
- * No cabin: for a realistic vehicle that has its own seats inside (a jeepney), which stays on show while
- * you ride, with its own driver and passengers aboard.
+ * No cabin: for a realistic vehicle that has its own seats inside (a jeepney, a tricycle), which stays on
+ * show while you ride, with its own driver and passengers aboard.
  */
 export function emptyCabin(): ReturnType<typeof buildCabin> {
   return { group: new Group(), people: [], update() {}, dispose() {} };
+}
+
+/**
+ * The bench in a realistic tricycle's sidecar (the model's sidecar is empty), in red vinyl against its
+ * back wall, in the tricycle's frame: the sidecar is on its right (-x).
+ */
+export function sidecarBench() {
+  const k = new Kit();
+  k.box(0.68, 0.14, 0.34, "#5a1820", { x: -0.18, y: 0.32, z: -0.76 });
+  k.box(0.74, 0.08, 0.4, "#8e2230", { x: -0.18, y: 0.46, z: -0.75 });
+  k.box(0.74, 0.42, 0.07, "#8e2230", { x: -0.18, y: 0.54, z: -0.95, rx: -0.12 });
+  return k.build()!;
+}
+
+type At = { x: number; y: number; z: number };
+
+/**
+ * A realistic car's own driver, at the wheel while you ride with them, and a rosary swinging from the
+ * rear-view mirror (`seat` and `mirror` are in the car's frame; y = the seat's top). The car itself is the
+ * cabin.
+ */
+export function driverCabin(seat: At & { ry: number }, material: Material, mirror?: At | null) {
+  const group = new Group();
+  const rand = seeded(Math.round(seat.z * 1000) + 41);
+  const driver = new Person({ ...crowdLook(rand), hat: "none", umbrella: undefined, backpack: undefined }, material);
+  driver.root.position.set(seat.x, seat.y - 0.81, seat.z);
+  driver.root.rotation.y = seat.ry;
+  driver.legL.rotation.x = driver.legR.rotation.x = -1.35;
+  driver.armL.rotation.x = driver.armR.rotation.x = -1.15; // hands on the wheel
+  group.add(driver.root);
+
+  let rosary: Group | null = null;
+  let geometry: BufferGeometry | null = null;
+  if (mirror) {
+    // a loop of pale beads, a short drop and a little gold cross
+    const k = new Kit();
+    for (let b = 0; b <= 12; b++) {
+      const a = (b / 12) * Math.PI;
+      k.ball(0.0055, "#f6ecd2", { x: Math.cos(a) * 0.026, y: -Math.sin(a) * 0.095, z: 0 }, 5, 4);
+    }
+    k.ball(0.0055, "#f6ecd2", { y: -0.108, z: 0 }, 5, 4);
+    k.box(0.0045, 0.036, 0.0045, "#c9a046", { y: -0.152, z: 0 });
+    k.box(0.02, 0.0045, 0.0045, "#c9a046", { y: -0.128, z: 0 });
+    geometry = k.build()!;
+    rosary = new Group();
+    rosary.position.set(mirror.x, mirror.y, mirror.z);
+    rosary.add(new Mesh(geometry, material));
+    group.add(rosary);
+  }
+  return {
+    group,
+    people: [driver],
+    /** the rosary swings with the bumps and the turns */
+    update(t: number, speed: number) {
+      if (!rosary) return;
+      const sway = 0.03 + Math.min(1, speed / 5) * 0.07;
+      rosary.rotation.x = Math.sin(t * 2.4) * sway;
+      rosary.rotation.z = Math.sin(t * 1.7 + 1) * sway * 0.7;
+    },
+    dispose: () => {
+      driver.dispose();
+      geometry?.dispose();
+    },
+  } satisfies ReturnType<typeof buildCabin>;
 }
 
 /** The cabin and its riders for the vehicle you climbed into. `colors` are its outside paint and trim. */
