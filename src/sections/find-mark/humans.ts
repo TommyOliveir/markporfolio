@@ -45,8 +45,11 @@ export const MODELS: Record<ModelId, Model> = {
 /** Phones and the preview window load fewer, smaller files. */
 const LITE: ModelId[] = ["player", "mark", "man-2", "man-3", "woman-2", "woman-3"];
 
-/** The models that can march in the band: their clothes take the uniform's colours. */
-const BAND: ModelId[] = ["man-1", "man-3"];
+/**
+ * The model the band marches in: a suit that takes the uniform's colours, loaded on phones as well as
+ * desktops, so the band looks the same on both (not the lifeguard in his singlet and flip-flops).
+ */
+const BAND: ModelId[] = ["man-3"];
 
 export type Dress = { shirt?: string; pants?: string; indoor?: boolean };
 
